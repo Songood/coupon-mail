@@ -11,6 +11,12 @@ from selenium.webdriver.common.keys import Keys
 app = Flask(__name__)
 CORS(app)
 
+@app.after_request
+def allow_private_network(resp):
+    # GitHub Pages(https) -> localhost 호출 시 브라우저의 로컬 네트워크 접근 확인을 통과시키기 위한 헤더
+    resp.headers['Access-Control-Allow-Private-Network'] = 'true'
+    return resp
+
 ATTACH_BASE_DIR = r"C:\Users\외부망\Desktop\첨부파일"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -42,6 +48,13 @@ def compose_and_draft(data):
             time.sleep(0.5)
         except Exception as e:
             print("보내는 사람 변경 실패:", e)
+            # 다른 계정으로 잘못 발송/저장되지 않도록 작성창을 닫고 중단
+            try:
+                driver.close()
+                driver.switch_to.window(driver.window_handles[0])
+            except Exception:
+                pass
+            raise Exception("보내는 사람을 '" + sender + "'(으)로 바꾸지 못했어요. 발신자 이메일을 확인해주세요.")
     subject = wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "input[name=subject], input.subject")))
     subject.clear()
     subject.send_keys(data["subject"])
@@ -84,10 +97,13 @@ def compose_and_draft(data):
             btn = driver.find_element(By.CSS_SELECTOR, "button[data-hotkey=sendKey]")
             btn.click()
             print("발송 완료:", data["subject"])
+            # 발송 시에는 Naver Works가 작성창을 자동으로 닫아주므로 별도 처리 불필요
         else:
             btn = driver.find_element(By.CSS_SELECTOR, "button[data-hotkey=saveKey]")
             btn.click()
             print("임시저장 완료:", data["subject"])
+            time.sleep(2)
+            driver.close()  # 임시저장은 창이 자동으로 안 닫히므로 직접 닫아줌
         time.sleep(2)
         driver.switch_to.window(driver.window_handles[0])
     except Exception as e:
